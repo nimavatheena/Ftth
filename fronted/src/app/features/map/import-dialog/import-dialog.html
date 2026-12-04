@@ -1,0 +1,105 @@
+<h2 mat-dialog-title>Import network data</h2>
+<mat-dialog-content>
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  <p class="intro">
+    GeoJSON (.geojson/.json), KML or KMZ in WGS84. Features with a <code>layer</code> property, or a type such as
+    <code>assetType</code>, go to that layer; others are sorted by geometry using the defaults below.
+  </p>
+
+  <label class="file">
+    <mat-icon>upload_file</mat-icon>
+    <span>{{ file() ? file()!.name + ' · ' + formatBytes(file()!.size) : 'Choose a file…' }}</span>
+    <input #input type="file" accept=".geojson,.json,.kml,.kmz,application/geo+json,application/vnd.google-earth.kml+xml" (change)="pick(input)" />
+  </label>
+
+  <fieldset>
+    <legend>Defaults for features without a type</legend>
+    <div class="grid">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Points become</mat-label>
+        <mat-select [(ngModel)]="options.defaultAssetType" (ngModelChange)="changed()">
+          <mat-option [value]="null">— (must have assetType)</mat-option>
+          @for (t of assetTypes; track t.value) {
+            <mat-option [value]="t.value">{{ t.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Lines go to</mat-label>
+        <mat-select [(ngModel)]="options.defaultLineLayer" (ngModelChange)="changed()">
+          <mat-option value="cables">Cables</mat-option>
+          <mat-option value="ducts">Ducts & trenches</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @if (options.defaultLineLayer === 'cables') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Line cable type</mat-label>
+          <mat-select [(ngModel)]="options.defaultCableType" (ngModelChange)="changed()">
+            <mat-option [value]="null">— (must have cableType)</mat-option>
+            @for (t of cableTypes; track t.value) {
+              <mat-option [value]="t.value">{{ t.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      } @else {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Line duct type</mat-label>
+          <mat-select [(ngModel)]="options.defaultDuctType" (ngModelChange)="changed()">
+            <mat-option [value]="null">— (must have ductType)</mat-option>
+            @for (t of ductTypes; track t.value) {
+              <mat-option [value]="t.value">{{ t.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Polygons become</mat-label>
+        <mat-select [(ngModel)]="options.defaultZoneType" (ngModelChange)="changed()">
+          <mat-option [value]="null">— (must have zoneType)</mat-option>
+          @for (t of zoneTypes; track t.value) {
+            <mat-option [value]="t.value">{{ t.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  </fieldset>
+
+  @if (error(); as e) {
+    <p class="error" role="alert"><mat-icon>error</mat-icon>{{ e }}</p>
+  }
+
+  @if (report(); as r) {
+    <section class="report" aria-live="polite">
+      @if (r.errorCount === 0) {
+        <p class="ok"><mat-icon>check_circle</mat-icon>Ready to import {{ total(r) }} features ({{ r.featuresRead }} read from the file).</p>
+      } @else {
+        <p class="bad"><mat-icon>error</mat-icon>{{ r.errorCount }} problem(s). Nothing will be imported until they're fixed.</p>
+      }
+      <ul class="counts">
+        @for (e of r.byLayer | keyvalue; track e.key) {
+          <li><span>{{ e.key }}</span><strong>{{ e.value }}</strong></li>
+        }
+      </ul>
+      @if (r.errors.length) {
+        <ol class="errors">
+          @for (e of r.errors; track $index) {
+            <li><span class="where">#{{ e.index }}{{ e.name ? ' ' + e.name : '' }}</span> {{ e.message }}</li>
+          }
+        </ol>
+        @if (r.errorCount > r.errors.length) {
+          <p class="more">…and {{ r.errorCount - r.errors.length }} more.</p>
+        }
+      }
+    </section>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>Cancel</button>
+  @if (report() && report()!.errorCount === 0 && !report()!.imported) {
+    <button mat-flat-button (click)="import()" [disabled]="busy()">Import {{ total(report()!) }} features</button>
+  } @else {
+    <button mat-flat-button (click)="check()" [disabled]="!file() || busy()">Check file</button>
+  }
+</mat-dialog-actions>

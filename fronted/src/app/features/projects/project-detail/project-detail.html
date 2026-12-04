@@ -1,0 +1,70 @@
+<div class="page">
+  <a mat-button class="back" routerLink="/projects"><mat-icon>arrow_back</mat-icon>Projects</a>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (error(); as message) {
+    <div class="banner error" role="alert">
+      <mat-icon>error</mat-icon>{{ message }}
+      <button mat-button (click)="load()">Retry</button>
+    </div>
+  }
+
+  @if (project(); as p) {
+    <header class="head">
+      <div class="title">
+        <h1>{{ p.name }}</h1>
+        <div class="meta">
+          <app-status-chip [status]="p.status" />
+          @if (p.code) {
+            <span>{{ p.code }}</span>
+          }
+          @if (p.areaName) {
+            <span><mat-icon aria-hidden="true">location_on</mat-icon>{{ p.areaName }}</span>
+          }
+          <span><mat-icon aria-hidden="true">person</mat-icon>{{ p.owner?.fullName ?? 'No owner' }}</span>
+          <span>Updated {{ ago(p.updatedAt) }}</span>
+        </div>
+      </div>
+      <div class="actions">
+        <a mat-flat-button [routerLink]="['/map']" [queryParams]="{ project: p.id }">
+          <mat-icon>map</mat-icon>Open map
+        </a>
+        <a mat-stroked-button routerLink="/surveys" [queryParams]="{ projectId: p.id }"><mat-icon>assignment</mat-icon>Surveys</a>
+        @if (p.canEdit) {
+          <a mat-stroked-button [routerLink]="['/projects', p.id, 'edit']"><mat-icon>edit</mat-icon>Edit</a>
+        }
+        @if (p.canDelete) {
+          <button mat-button class="danger" (click)="confirmDelete()" [disabled]="deleting()">
+            <mat-icon>delete</mat-icon>Delete
+          </button>
+        }
+      </div>
+    </header>
+
+    @if (p.description) {
+      <p class="description">{{ p.description }}</p>
+    }
+
+    @if (summary(); as s) {
+      <app-kpi-tiles [kpis]="s.kpis" [showProjects]="false" />
+
+      <div class="grid">
+        <section class="card map-card">
+          <header><h2>Area</h2></header>
+          <app-extent-map
+            [areas]="mapAreas()"
+            [height]="320"
+            [ariaLabel]="'Map of ' + p.name"
+            [emptyText]="p.canEdit ? 'No boundary yet. Edit the project to draw one.' : 'No boundary drawn yet.'"
+          />
+        </section>
+        <section class="card">
+          <header><h2>Activity</h2></header>
+          <app-activity-feed [items]="s.recentActivity" [linkProjects]="false" />
+        </section>
+      </div>
+    }
+  }
+</div>

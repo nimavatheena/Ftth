@@ -1,0 +1,4 @@
+logging:
+  level:
+    com.ftthplanner: DEBUG
+    org.hibernate.SQL: DEBUG

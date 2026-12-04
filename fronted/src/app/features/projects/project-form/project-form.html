@@ -1,0 +1,96 @@
+<div class="page">
+  <a mat-button class="back" [routerLink]="isEdit() ? ['/projects', id()] : ['/projects']">
+    <mat-icon>arrow_back</mat-icon>
+    {{ isEdit() ? 'Back to project' : 'Projects' }}
+  </a>
+  <h1>{{ isEdit() ? 'Edit project' : 'New project' }}</h1>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (conflict()) {
+    <div class="banner warn" role="alert">
+      <mat-icon>sync_problem</mat-icon>
+      <span>Someone else changed this project while you were editing. Reload to get their version (your changes here will be lost).</span>
+      <button mat-button (click)="reload()">Reload</button>
+    </div>
+  }
+  @if (error(); as message) {
+    <div class="banner error" role="alert"><mat-icon>error</mat-icon>{{ message }}</div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <section class="fields">
+      <mat-form-field appearance="outline" class="span-2">
+        <mat-label>Project name</mat-label>
+        <input matInput formControlName="name" required />
+        @if (form.controls.name.hasError('required')) {
+          <mat-error>Name is required</mat-error>
+        } @else if (form.controls.name.hasError('maxlength')) {
+          <mat-error>At most 150 characters</mat-error>
+        } @else if (form.controls.name.hasError('server')) {
+          <mat-error>{{ form.controls.name.getError('server') }}</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Code</mat-label>
+        <input matInput formControlName="code" placeholder="e.g. ZH-WEST-01" />
+        @if (form.controls.code.hasError('maxlength')) {
+          <mat-error>At most 30 characters</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Area / city</mat-label>
+        <input matInput formControlName="areaName" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Status</mat-label>
+        <mat-select formControlName="status">
+          @for (s of statuses; track s) {
+            <mat-option [value]="s">{{ label(s) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Owner</mat-label>
+        <mat-select formControlName="ownerId">
+          <mat-option value="">No owner</mat-option>
+          @for (o of owners(); track o.id) {
+            <mat-option [value]="o.id">{{ o.fullName }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>Administrators and planners</mat-hint>
+        @if (form.controls.ownerId.hasError('server')) {
+          <mat-error>{{ form.controls.ownerId.getError('server') }}</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="span-2">
+        <mat-label>Description</mat-label>
+        <textarea matInput formControlName="description" rows="3"></textarea>
+        @if (form.controls.description.hasError('maxlength')) {
+          <mat-error>At most 4,000 characters</mat-error>
+        }
+      </mat-form-field>
+    </section>
+
+    <section class="boundary">
+      <h2>Project boundary</h2>
+      @if (ready()) {
+        <app-boundary-editor [(value)]="boundary" />
+      }
+    </section>
+
+    <div class="actions">
+      <a mat-button [routerLink]="isEdit() ? ['/projects', id()] : ['/projects']">Cancel</a>
+      <button mat-flat-button type="submit" [disabled]="saving() || loading() || conflict()">
+        {{ saving() ? 'Saving…' : isEdit() ? 'Save changes' : 'Create project' }}
+      </button>
+    </div>
+  </form>
+</div>

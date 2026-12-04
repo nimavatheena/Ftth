@@ -1,0 +1,212 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  @if (saving()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  <header>
+    <div class="heading">
+      <span class="kicker">{{ isNew() ? 'New ' + def().noun : def().label }}</span>
+      <h2>{{ title() }}</h2>
+      @if (measureText(); as m) {
+        <span class="measure"><mat-icon aria-hidden="true">straighten</mat-icon>{{ m }}</span>
+      }
+    </div>
+    <button mat-icon-button type="button" (click)="cancel.emit()" [attr.aria-label]="isNew() ? 'Discard' : 'Close'">
+      <mat-icon>close</mat-icon>
+    </button>
+  </header>
+
+  @if (context().length) {
+    <ul class="context">
+      @for (c of context(); track c.text) {
+        <li [class.warn]="c.warn"><mat-icon aria-hidden="true">{{ c.icon }}</mat-icon>{{ c.text }}</li>
+      }
+    </ul>
+  }
+
+  @if (nearby(); as near) {
+    <section class="nearby" aria-label="Nearest distribution boxes">
+      <h3>Nearest FDB / FAT</h3>
+      @if (near.length === 0) {
+        <p class="muted">None in this project yet.</p>
+      }
+      @for (n of near; track n.id; let first = $first) {
+        <div class="near-row">
+          <span class="near-name">{{ n.name ?? n.code ?? 'Unnamed FAT' }}</span>
+          <span class="near-dist">{{ n.distanceM < 1000 ? (n.distanceM | number: '1.0-0') + ' m' : (n.distanceM / 1000 | number: '1.2-2') + ' km' }}</span>
+          @if (canEdit()) {
+            <button mat-stroked-button type="button" (click)="connectDrop.emit(n)" [disabled]="saving() || geometryDirty() || form.dirty"
+              [matTooltip]="'Draw a straight drop cable from ' + (n.name ?? n.code ?? 'the FAT') + ' to this customer'">
+              <mat-icon>cable</mat-icon>{{ first ? 'Connect with drop' : 'Connect' }}
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  <div class="fields">
+    <mat-form-field appearance="outline" class="full">
+      <mat-label>Type</mat-label>
+      <mat-select formControlName="type">
+        @for (t of def().types; track t.value) {
+          <mat-option [value]="t.value">{{ t.label }}</mat-option>
+        }
+      </mat-select>
+      @if (form.controls.type.hasError('server')) {
+        <mat-error>{{ form.controls.type.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Name</mat-label>
+      <input matInput formControlName="name" autocomplete="off" />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Code</mat-label>
+      <input matInput formControlName="code" autocomplete="off" />
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="full">
+      <mat-label>Status</mat-label>
+      <mat-select formControlName="status">
+        @for (s of statuses; track s.value) {
+          <mat-option [value]="s.value">{{ s.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    @switch (layer()) {
+      @case ('assets') {
+        @if (type() === 'SPLITTER') {
+          <mat-form-field appearance="outline">
+            <mat-label>Splitter ratio</mat-label>
+            <mat-select formControlName="splitterRatio">
+              @for (r of ratios; track r) {
+                <mat-option [value]="r">{{ r }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>Capacity (ports)</mat-label>
+          <input matInput type="number" min="1" formControlName="capacity" />
+          @if (form.controls.capacity.hasError('min')) {
+            <mat-error>Must be at least 1</mat-error>
+          } @else if (form.controls.capacity.hasError('server')) {
+            <mat-error>{{ form.controls.capacity.getError('server') }}</mat-error>
+          }
+          @if (type() === 'SPLITTER') {
+            <mat-hint>Empty = from the ratio</mat-hint>
+          }
+        </mat-form-field>
+        @if (type() === 'CUSTOMER') {
+          <mat-form-field appearance="outline">
+            <mat-label>Homes / units</mat-label>
+            <input matInput type="number" min="0" formControlName="homesCount" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Address</mat-label>
+            <input matInput formControlName="address" autocomplete="off" />
+          </mat-form-field>
+        }
+      }
+      @case ('cables') {
+        <mat-form-field appearance="outline">
+          <mat-label>Core count</mat-label>
+          <mat-select formControlName="coreCount">
+            <mat-option [value]="null">—</mat-option>
+            @for (c of coreCounts; track c) {
+              <mat-option [value]="c">{{ c }} F</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Fiber type</mat-label>
+          <mat-select formControlName="fiberType">
+            @for (f of fiberTypes; track f) {
+              <mat-option [value]="f">{{ f }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Installation</mat-label>
+          <mat-select formControlName="installation">
+            <mat-option [value]="null">—</mat-option>
+            @for (i of installations; track i.value) {
+              <mat-option [value]="i.value">{{ i.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Slack (m)</mat-label>
+          <input matInput type="number" min="0" step="0.5" formControlName="slackM" />
+          <mat-hint>Service loops, coils</mat-hint>
+        </mat-form-field>
+      }
+      @case ('ducts') {
+        <mat-form-field appearance="outline">
+          <mat-label>Diameter (mm)</mat-label>
+          <input matInput type="number" min="1" formControlName="diameterMm" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Sub-ducts</mat-label>
+          <input matInput type="number" min="0" formControlName="subDuctCount" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Material</mat-label>
+          <input matInput formControlName="material" placeholder="HDPE, PVC…" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Depth (m)</mat-label>
+          <input matInput type="number" min="0" step="0.1" formControlName="depthM" />
+        </mat-form-field>
+      }
+    }
+
+    <mat-form-field appearance="outline" class="full">
+      <mat-label>Notes</mat-label>
+      <textarea matInput formControlName="notes" rows="2"></textarea>
+    </mat-form-field>
+  </div>
+
+  @if (canMove()) {
+    <div class="move">
+      <mat-button-toggle-group
+        hideSingleSelectionIndicator
+        [value]="moveMode()"
+        (change)="moveModeChange.emit($event.value)"
+        aria-label="Edit mode"
+      >
+        <mat-button-toggle [value]="false" matTooltip="Drag vertices; drag an edge to add one; Alt+click removes one">
+          <mat-icon>polyline</mat-icon> Vertices
+        </mat-button-toggle>
+        <mat-button-toggle [value]="true" matTooltip="Drag the whole feature">
+          <mat-icon>open_with</mat-icon> Move
+        </mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+  }
+
+  @if (canEdit()) {
+    <footer>
+      @if (!isNew()) {
+        <button mat-button type="button" class="danger" (click)="remove.emit()" [disabled]="saving()">
+          <mat-icon>delete</mat-icon>Delete
+        </button>
+      }
+      <span class="spacer"></span>
+      <button mat-button type="button" (click)="cancel.emit()" [disabled]="saving()">
+        {{ isNew() ? 'Discard' : 'Cancel' }}
+      </button>
+      <button mat-flat-button type="submit" [disabled]="saving() || !canSave()">
+        {{ isNew() ? 'Save' : 'Save changes' }}
+      </button>
+    </footer>
+  } @else {
+    <p class="readonly"><mat-icon aria-hidden="true">lock</mat-icon>Read-only: your role can view the network but not edit it.</p>
+  }
+</form>

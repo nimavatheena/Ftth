@@ -1,0 +1,149 @@
+@use '@angular/material' as mat;
+
+html {
+  height: 100%;
+  color-scheme: light dark;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+      ),
+      typography: Roboto,
+      density: 0,
+    )
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Data-viz tokens (reference palette, validated: slots 1–3 pass CVD/contrast
+// checks in both modes; light slots 2–3 are < 3:1, so charts always ship
+// direct labels + a table view). Charts reference roles, never raw hex.
+:root {
+  --viz-surface: #ffffff;
+  --viz-ink: #191919;
+  --viz-ink-2: #666666;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-1-track: #cce3fd;
+  --viz-1-wash: rgb(37 125 224 / 10%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --viz-surface: #191919;
+    --viz-ink: #efefef;
+    --viz-ink-2: #9c9c9c;
+    --viz-grid: #303030;
+    --viz-axis: #474747;
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --viz-3: #00a888;
+    --viz-1-track: #0f4a96;
+    --viz-1-wash: rgb(51 140 237 / 10%);
+  }
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  font-family: Roboto, 'Helvetica Neue', sans-serif;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+// Shared layout for the standalone auth pages (login / register).
+.auth-page {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 8vh 16px 32px;
+
+  .auth-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 24px;
+    font: var(--mat-sys-title-large);
+    color: var(--mat-sys-primary);
+  }
+
+  mat-card {
+    overflow: hidden;
+  }
+
+  mat-progress-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  mat-card-header {
+    margin-bottom: 16px;
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  mat-form-field {
+    width: 100%;
+  }
+
+  .submit {
+    margin-top: 16px;
+    height: 44px;
+  }
+
+  .auth-error,
+  .auth-note {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font: var(--mat-sys-body-medium);
+  }
+
+  .auth-error {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  .auth-note {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+
+  .auth-switch {
+    text-align: center;
+    margin-top: 20px;
+    color: var(--mat-sys-on-surface-variant);
+
+    a {
+      color: var(--mat-sys-primary);
+    }
+  }
+}
+
+// Icon glyph names stay invisible until the icon font has loaded (see main.ts).
+html:not(.icons-ready) .material-symbols-outlined {
+  color: transparent !important;
+  overflow: hidden;
+}
+
+// Visually hidden but read by screen readers (table captions, etc.).
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

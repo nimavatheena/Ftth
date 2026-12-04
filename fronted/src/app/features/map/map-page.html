@@ -1,0 +1,215 @@
+@if (!project()) {
+  <!-- No project chosen: pick one -->
+  <div class="picker">
+    <h1>Open a project map</h1>
+    @if (recentProjects() === null) {
+      <mat-progress-bar mode="indeterminate" />
+    } @else if (recentProjects()!.length === 0) {
+      <p class="muted">No projects yet. <a routerLink="/projects/new">Create one</a> to start drawing.</p>
+    } @else {
+      <ul>
+        @for (p of recentProjects(); track p.id) {
+          <li>
+            <button class="pick" (click)="openProjectFromPicker(p.id)">
+              <mat-icon aria-hidden="true">map</mat-icon>
+              <span class="text">
+                <span class="name">{{ p.name }}</span>
+                <span class="meta">{{ p.areaName ?? '—' }} · updated {{ ago(p.updatedAt) }}</span>
+              </span>
+              <app-status-chip [status]="p.status" />
+            </button>
+          </li>
+        }
+      </ul>
+      <a mat-button routerLink="/projects">All projects</a>
+    }
+  </div>
+} @else {
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" class="top-progress" />
+  }
+  @if (loadError(); as message) {
+    <div class="picker">
+      <p class="error" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+      <a mat-button routerLink="/map">Choose another project</a>
+    </div>
+  }
+
+  @if (projectData(); as p) {
+    <div #mapEl class="map" role="application" [attr.aria-label]="'Network map of ' + p.name"></div>
+
+    <!-- Toolbar -->
+    <div class="toolbar" role="toolbar" aria-label="Map tools">
+      <a mat-icon-button [routerLink]="['/projects', p.id]" matTooltip="Back to project" aria-label="Back to project">
+        <mat-icon>arrow_back</mat-icon>
+      </a>
+      <span class="project-name" [title]="p.name">{{ p.name }}</span>
+      <span class="sep"></span>
+
+      <button
+        mat-icon-button
+        [class.on]="!tool() && !measureKind()"
+        (click)="selectMode()"
+        matTooltip="Select / edit (Esc)"
+        aria-label="Select and edit"
+      >
+        <mat-icon>arrow_selector_tool</mat-icon>
+      </button>
+
+      @if (canEdit()) {
+        <button mat-icon-button [class.on]="isTool('assets')" [matMenuTriggerFor]="pointMenu" matTooltip="Draw an asset (point)" aria-label="Draw an asset">
+          <mat-icon>location_on</mat-icon>
+        </button>
+        <button mat-icon-button [class.on]="isTool('cables') || isTool('ducts')" [matMenuTriggerFor]="lineMenu" matTooltip="Draw a cable or duct (line)" aria-label="Draw a cable or duct">
+          <mat-icon>timeline</mat-icon>
+        </button>
+        <button mat-icon-button [class.on]="isTool('zones')" [matMenuTriggerFor]="polygonMenu" matTooltip="Draw a zone (polygon)" aria-label="Draw a zone">
+          <mat-icon>pentagon</mat-icon>
+        </button>
+      }
+
+      <button mat-icon-button [class.on]="!!measureKind()" [matMenuTriggerFor]="measureMenu" matTooltip="Measure" aria-label="Measure">
+        <mat-icon>straighten</mat-icon>
+      </button>
+
+      @if (tool()) {
+        <span class="active-tool">{{ toolLabel() }}</span>
+      }
+      <span class="sep"></span>
+      <button mat-icon-button [class.on]="showAnalysis()" (click)="toggleAnalysis()" matTooltip="Check network (paths, splitters, loss budget)" aria-label="Check network">
+        <mat-icon>troubleshoot</mat-icon>
+      </button>
+      <button mat-icon-button [matMenuTriggerFor]="dataMenu" matTooltip="Import / export" aria-label="Import and export" [disabled]="exporting()">
+        <mat-icon>import_export</mat-icon>
+      </button>
+      <button mat-icon-button [class.on]="showLayers()" (click)="showLayers.set(!showLayers())" matTooltip="Layers" aria-label="Show layers">
+        <mat-icon>layers</mat-icon>
+      </button>
+    </div>
+
+    <mat-menu #pointMenu="matMenu">
+      @for (t of assetTypes; track t.value) {
+        <button mat-menu-item (click)="startDraw('assets', t.value)">{{ t.label }}</button>
+      }
+    </mat-menu>
+    <mat-menu #lineMenu="matMenu">
+      @for (t of cableTypes; track t.value) {
+        <button mat-menu-item (click)="startDraw('cables', t.value)">{{ t.label }}</button>
+      }
+      <mat-divider />
+      @for (t of ductTypes; track t.value) {
+        <button mat-menu-item (click)="startDraw('ducts', t.value)">{{ t.label }}</button>
+      }
+    </mat-menu>
+    <mat-menu #polygonMenu="matMenu">
+      @for (t of zoneTypes; track t.value) {
+        <button mat-menu-item (click)="startDraw('zones', t.value)">{{ t.label }}</button>
+      }
+    </mat-menu>
+    <mat-menu #dataMenu="matMenu">
+      @if (canEdit()) {
+        <button mat-menu-item (click)="openImport()"><mat-icon>upload</mat-icon>Import GeoJSON / KML…</button>
+        <mat-divider />
+      }
+      <button mat-menu-item (click)="exportAs('geojson')"><mat-icon>download</mat-icon>Export GeoJSON</button>
+      <button mat-menu-item (click)="exportAs('kml')"><mat-icon>download</mat-icon>Export KML (Google Earth)</button>
+      <button mat-menu-item (click)="exportAs('shapefile')"><mat-icon>download</mat-icon>Export Shapefile (.zip)</button>
+    </mat-menu>
+    <mat-menu #measureMenu="matMenu">
+      <button mat-menu-item (click)="startMeasure('length')"><mat-icon>straighten</mat-icon>Distance</button>
+      <button mat-menu-item (click)="startMeasure('area')"><mat-icon>square_foot</mat-icon>Area</button>
+    </mat-menu>
+
+    <!-- Search -->
+    <div class="search">
+      <app-feature-search [projectId]="p.id" (picked)="goTo($event)" />
+    </div>
+
+    <!-- Layers -->
+    @if (showLayers()) {
+      <aside class="panel left" aria-label="Layers">
+        <app-layer-panel
+          [states]="layerStates()"
+          [base]="base()"
+          (changed)="changeLayer($event)"
+          [surveyPoints]="showSurveyPoints()"
+          (baseChanged)="changeBase($event)"
+          (surveyPointsChanged)="toggleSurveyPoints($event)"
+        />
+      </aside>
+    }
+
+    <!-- Attributes -->
+    @if (selection(); as sel) {
+      <aside class="panel right" aria-label="Feature attributes">
+        <app-feature-form
+          [props]="sel.props"
+          [isNew]="sel.isNew"
+          [canEdit]="canEdit()"
+          [saving]="saving()"
+          [error]="formError()"
+          [fieldErrors]="fieldErrors()"
+          [liveMeasure]="liveMeasure()"
+          [geometryDirty]="geomDirty()"
+          [moveMode]="moveMode()"
+          [context]="context()"
+          [nearby]="nearby()"
+          (connectDrop)="connectDrop($event)"
+          (save)="save($event)"
+          (cancel)="cancel()"
+          (remove)="remove()"
+          (dirtyChange)="formDirty.set($event)"
+          (moveModeChange)="setMoveMode($event)"
+        />
+      </aside>
+    } @else if (showAnalysis()) {
+      <aside class="panel right" aria-label="Network check">
+        <app-analysis-panel
+          [result]="analysis()"
+          [running]="analysisRunning()"
+          [error]="analysisError()"
+          [settings]="lossSettings()"
+          (run)="runAnalysis($event)"
+          (close)="toggleAnalysis()"
+          (locate)="locate($event)"
+        />
+      </aside>
+    }
+
+    <!-- Survey point info (read-only) -->
+    @if (surveyInfo(); as sp) {
+      <aside class="survey-card" aria-label="Survey point">
+        <div class="sc-head">
+          <app-survey-status-chip [status]="surveyStatus(sp)" />
+          <span class="spacer"></span>
+          <button mat-icon-button (click)="surveyInfo.set(null)" aria-label="Close"><mat-icon>close</mat-icon></button>
+        </div>
+        <strong>{{ sp['surveyTitle'] }}</strong>
+        <div class="sc-meta">
+          Captured {{ ago($any(sp['capturedAt'])) }}
+          @if (sp['buildingType']) { · {{ buildingLabel(sp['buildingType']) }} }
+          @if (sp['homesCount']) { · {{ sp['homesCount'] }} homes }
+          @if (sp['photoCount']) { · {{ sp['photoCount'] }} photo(s) }
+        </div>
+        <a mat-button [routerLink]="['/surveys', sp['surveyId']]">Open survey</a>
+      </aside>
+    }
+
+    <!-- Measurement result -->
+    @if (measureKind()) {
+      <div class="measure-result" role="status" aria-live="polite">
+        <mat-icon aria-hidden="true">straighten</mat-icon>
+        {{ measureResult() ?? (measureKind() === 'length' ? 'Click to start measuring' : 'Click to start the area') }}
+        <button mat-icon-button (click)="selectMode()" aria-label="Stop measuring"><mat-icon>close</mat-icon></button>
+      </div>
+    }
+
+    <!-- Status bar -->
+    <div class="statusbar">
+      @if (hint()) {
+        <span class="hint">{{ hint() }}</span>
+      }
+      <span class="coords" aria-label="Pointer coordinates (lat, lon)">{{ coords() ?? '' }}</span>
+    </div>
+  }
+}

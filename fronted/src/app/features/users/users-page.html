@@ -1,0 +1,93 @@
+<div class="users">
+  <header>
+    <h1>Users</h1>
+    <p class="sub">
+      People who registered with your organization's name appear here disabled. Enable them and choose their
+      roles.
+    </p>
+  </header>
+
+  <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+    <mat-icon matPrefix>search</mat-icon>
+    <mat-label>Search name or email</mat-label>
+    <input matInput [formControl]="search" />
+  </mat-form-field>
+
+  <div class="table-wrap">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    <table mat-table [dataSource]="rows()">
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Name</th>
+        <td mat-cell *matCellDef="let u">
+          <div class="name">
+            {{ u.fullName }}
+            @if (isSelf(u)) {
+              <span class="you">you</span>
+            }
+          </div>
+          <div class="email">{{ u.email }}</div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="roles">
+        <th mat-header-cell *matHeaderCellDef>Roles</th>
+        <td mat-cell *matCellDef="let u">
+          <mat-form-field appearance="outline" class="roles" subscriptSizing="dynamic">
+            <mat-select
+              multiple
+              [value]="u.roles"
+              [disabled]="saving().has(u.id)"
+              (selectionChange)="changeRoles(u, $event)"
+              [attr.aria-label]="'Roles for ' + u.fullName"
+            >
+              @for (r of roles; track r) {
+                <mat-option [value]="r" [disabled]="isSelf(u) && r === 'ADMIN'">{{ r }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="enabled">
+        <th mat-header-cell *matHeaderCellDef>Active</th>
+        <td mat-cell *matCellDef="let u">
+          <mat-slide-toggle
+            [checked]="u.enabled"
+            [disabled]="isSelf(u) || saving().has(u.id)"
+            (change)="toggleEnabled(u, $event)"
+            [matTooltip]="isSelf(u) ? 'You cannot disable yourself' : ''"
+            [attr.aria-label]="(u.enabled ? 'Disable ' : 'Enable ') + u.fullName"
+          />
+          @if (!u.enabled && !u.lastLoginAt) {
+            <span class="pending">Pending</span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="lastLogin">
+        <th mat-header-cell *matHeaderCellDef>Last sign-in</th>
+        <td mat-cell *matCellDef="let u" class="muted">
+          {{ u.lastLoginAt ? (u.lastLoginAt | date: 'medium') : 'Never' }}
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell empty" [attr.colspan]="columns.length">
+          {{ loading() ? 'Loading…' : 'No users match.' }}
+        </td>
+      </tr>
+    </table>
+
+    <mat-paginator
+      [length]="total()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="[10, 20, 50]"
+      (page)="onPage($event)"
+    />
+  </div>
+</div>

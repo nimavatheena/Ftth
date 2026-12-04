@@ -1,0 +1,252 @@
+<div class="capture">
+  <header class="top">
+    <a mat-icon-button [routerLink]="['/surveys', id()]" aria-label="Back to survey"><mat-icon>arrow_back</mat-icon></a>
+    <div class="title">
+      <h1>{{ survey()?.title ?? 'Survey' }}</h1>
+      @if (survey(); as s) {
+        <app-survey-status-chip [status]="s.status" />
+      }
+    </div>
+  </header>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (error(); as message) {
+    <p class="banner error" role="alert"><mat-icon>error</mat-icon>{{ message }}<button mat-button (click)="load()">Retry</button></p>
+  }
+
+  @if (!online()) {
+    <p class="banner offline" role="status">
+      <mat-icon>cloud_off</mat-icon>
+      Offline. Points are kept on this device and sent automatically when you're back online.
+      @if (pending().length) {
+        ({{ pending().length }} waiting)
+      }
+    </p>
+  } @else if (pending().length) {
+    <p class="banner offline" role="status">
+      <mat-icon>cloud_upload</mat-icon>{{ pending().length }} point(s) waiting to be sent.
+      <button mat-button (click)="sync()">Send now</button>
+    </p>
+  }
+  @if (syncError(); as m) {
+    <p class="banner error" role="alert"><mat-icon>sync_problem</mat-icon>{{ m }}</p>
+  }
+
+  @if (survey(); as s) {
+    @if (!s.permissions.canCapture) {
+      <p class="banner info" role="status">
+        <mat-icon>lock</mat-icon>
+        @switch (s.status) {
+          @case ('SUBMITTED') { This survey is waiting for review. Capturing is closed. }
+          @case ('APPROVED') { This survey is approved and closed. }
+          @default { Only the assigned surveyor can capture points. }
+        }
+      </p>
+    }
+
+    <div class="map-wrap">
+      <app-survey-map
+        [area]="s.area"
+        [points]="points()"
+        [pendingIds]="pendingIds()"
+        [status]="s.status"
+        [position]="fix()"
+        [selectedId]="draft()?.pointId ?? null"
+        [placeMode]="placeMode()"
+        height="42vh"
+        (pointClick)="selectFromMap($event)"
+        (placed)="placeOnMap($event)"
+      />
+      @if (fix()) {
+        <button mat-mini-fab class="locate" (click)="centerOnMe()" aria-label="Center on my position">
+          <mat-icon>my_location</mat-icon>
+        </button>
+      }
+    </div>
+
+    @if (s.permissions.canCapture) {
+      <!-- GPS status -->
+      <div class="gps" role="status" aria-live="polite">
+        @switch (gps.state().kind) {
+          @case ('fix') {
+            @let f = fix()!;
+            <mat-icon [class.warn]="f.accuracy > warnAccuracy">{{ f.accuracy > warnAccuracy ? 'gps_not_fixed' : 'gps_fixed' }}</mat-icon>
+            <span>
+              GPS ± {{ f.accuracy | number: '1.0-0' }} m
+              @if (f.accuracy > warnAccuracy) {
+                · low accuracy, wait a moment or place the point on the map
+              }
+            </span>
+          }
+          @case ('searching') {
+            <mat-icon>gps_not_fixed</mat-icon><span>Waiting for GPS…</span>
+          }
+          @case ('error') {
+            @if (gps.state(); as st) {
+              <mat-icon class="warn">location_disabled</mat-icon><span>{{ st.kind === 'error' ? st.message : '' }}</span>
+            }
+          }
+          @default {
+            <mat-icon>location_searching</mat-icon><span>Location not started</span>
+          }
+        }
+      </div>
+
+      @if (!draft()) {
+        <div class="capture-actions">
+          <button mat-flat-button class="big" (click)="captureHere()" [disabled]="!fix() || saving()">
+            <mat-icon>add_location_alt</mat-icon>Capture point here
+          </button>
+          <button mat-stroked-button (click)="placeMode.set(!placeMode())" [class.on]="placeMode()">
+            <mat-icon>touch_app</mat-icon>{{ placeMode() ? 'Tap the map…' : 'Place on map' }}
+          </button>
+        </div>
+      }
+    }
+
+    <!-- Point form -->
+    @if (draft(); as d) {
+      <form class="sheet" [formGroup]="form" (ngSubmit)="saveAndClose()" novalidate aria-label="Point details">
+        @if (saving() || uploading()) {
+          <mat-progress-bar mode="indeterminate" />
+        }
+        <div class="sheet-head">
+          <h2>{{ d.isNew ? 'New point' : 'Point' }}</h2>
+          <span class="acc">
+            {{ d.accuracy !== null ? '± ' + d.accuracy + ' m (GPS)' : 'placed on map' }}
+          </span>
+          <button mat-button type="button" (click)="placeMode.set(true)" [disabled]="!s.permissions.canCapture">
+            <mat-icon>edit_location_alt</mat-icon>Move
+          </button>
+        </div>
+        @if (placeMode()) {
+          <p class="hint">Tap the map at the correct position.</p>
+        }
+
+        <fieldset [disabled]="!s.permissions.canCapture">
+          <label class="group-label" id="pole-l">Pole condition</label>
+          <mat-chip-listbox formControlName="poleCondition" aria-labelledby="pole-l">
+            @for (o of poleConditions; track o.value) {
+              <mat-chip-option [value]="o.value">{{ o.label }}</mat-chip-option>
+            }
+          </mat-chip-listbox>
+
+          <label class="group-label" id="duct-l">Duct availability</label>
+          <mat-chip-listbox formControlName="ductAvailability" aria-labelledby="duct-l">
+            @for (o of ductOptions; track o.value) {
+              <mat-chip-option [value]="o.value">{{ o.label }}</mat-chip-option>
+            }
+          </mat-chip-listbox>
+
+          <label class="group-label" id="obs-l">Obstruction</label>
+          <mat-chip-listbox formControlName="obstruction" aria-labelledby="obs-l">
+            @for (o of obstructions; track o.value) {
+              <mat-chip-option [value]="o.value">{{ o.label }}</mat-chip-option>
+            }
+          </mat-chip-listbox>
+
+          <label class="group-label" id="bld-l">Building type</label>
+          <mat-chip-listbox formControlName="buildingType" aria-labelledby="bld-l">
+            @for (o of buildingTypes; track o.value) {
+              <mat-chip-option [value]="o.value">{{ o.label }}</mat-chip-option>
+            }
+          </mat-chip-listbox>
+
+          <div class="homes">
+            <label class="group-label" for="homes">Number of homes</label>
+            <div class="stepper">
+              <button mat-icon-button type="button" (click)="stepHomes(-1)" aria-label="One fewer home"><mat-icon>remove</mat-icon></button>
+              <input id="homes" type="number" inputmode="numeric" min="0" formControlName="homesCount" />
+              <button mat-icon-button type="button" (click)="stepHomes(1)" aria-label="One more home"><mat-icon>add</mat-icon></button>
+            </div>
+          </div>
+
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Remarks</mat-label>
+            <textarea matInput formControlName="remarks" rows="2"></textarea>
+          </mat-form-field>
+
+          <div class="photos">
+            <span class="group-label">Photos</span>
+            <div class="photo-row">
+              @for (ph of d.photos; track ph.id) {
+                <div class="thumb">
+                  <app-auth-image [load]="photoLoader(ph)" alt="Survey photo" />
+                  @if (s.permissions.canCapture) {
+                    <button mat-icon-button type="button" class="del" (click)="deletePhoto(ph)" aria-label="Delete photo">
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  }
+                </div>
+              }
+              @if (s.permissions.canCapture) {
+                <label class="add-photo" [class.disabled]="!online()">
+                  <mat-icon>{{ online() ? 'photo_camera' : 'cloud_off' }}</mat-icon>
+                  <span>{{ online() ? (uploading() ? 'Uploading…' : 'Add photo') : 'Needs connection' }}</span>
+                  <input
+                    #photoInput
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    multiple
+                    [disabled]="!online()"
+                    (change)="addPhotos(photoInput)"
+                  />
+                </label>
+              }
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="sheet-actions">
+          @if (!d.isNew && s.permissions.canCapture) {
+            <button mat-button type="button" class="danger" (click)="remove()"><mat-icon>delete</mat-icon>Delete</button>
+          }
+          <span class="spacer"></span>
+          <button mat-button type="button" (click)="cancel()">{{ d.isNew ? 'Discard' : 'Close' }}</button>
+          @if (s.permissions.canCapture) {
+            <button mat-flat-button type="submit" [disabled]="saving() || uploading() > 0">Save point</button>
+          }
+        </div>
+      </form>
+    }
+
+    <!-- Captured list -->
+    @if (!draft()) {
+      <section class="list" aria-label="Captured points">
+        <h2>{{ points().length }} point(s) captured</h2>
+        <ol>
+          @for (p of points(); track p.id; let i = $index) {
+            <li>
+              <button class="row" (click)="edit(p)">
+                <span class="num">#{{ i + 1 }}</span>
+                <span class="what">
+                  {{ summary(p) }}
+                  @if (p.properties.homesCount) {
+                    · {{ p.properties.homesCount }} homes
+                  }
+                </span>
+                @if (pendingIds().has(p.id)) {
+                  <span class="pending"><mat-icon aria-hidden="true">cloud_upload</mat-icon>not sent</span>
+                } @else if (p.properties.photos.length) {
+                  <span class="muted"><mat-icon aria-hidden="true">photo</mat-icon>{{ p.properties.photos.length }}</span>
+                }
+              </button>
+            </li>
+          }
+        </ol>
+
+        @if (s.permissions.actions.includes('SUBMIT') || pending().length) {
+          <button mat-flat-button class="big submit" (click)="submit()" [disabled]="!canSubmit() || saving()">
+            <mat-icon>send</mat-icon>Submit for review
+          </button>
+          @if (pending().length) {
+            <p class="hint">Send the waiting points before submitting.</p>
+          }
+        }
+      </section>
+    }
+  }
+</div>

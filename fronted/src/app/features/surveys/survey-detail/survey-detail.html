@@ -1,0 +1,148 @@
+<div class="page">
+  <a mat-button class="back" routerLink="/surveys"><mat-icon>arrow_back</mat-icon>Surveys</a>
+
+  @if (loading() || busy()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (error(); as message) {
+    <div class="banner error" role="alert"><mat-icon>error</mat-icon>{{ message }}<button mat-button (click)="load()">Retry</button></div>
+  }
+
+  @if (survey(); as s) {
+    <header class="head">
+      <div>
+        <h1>{{ s.title }}</h1>
+        <div class="meta">
+          <app-survey-status-chip [status]="s.status" />
+          <a [routerLink]="['/projects', s.projectId]"><mat-icon aria-hidden="true">folder_open</mat-icon>{{ s.projectName }}</a>
+          <span><mat-icon aria-hidden="true">person</mat-icon>{{ s.assignee?.fullName ?? 'Unassigned' }}</span>
+          @if (s.dueDate) {
+            <span [class.overdue]="s.overdue">
+              <mat-icon aria-hidden="true">event</mat-icon>Due {{ s.dueDate }}{{ s.overdue ? ' (overdue)' : '' }}
+            </span>
+          }
+        </div>
+      </div>
+      <div class="actions">
+        @if (s.permissions.canCapture) {
+          <a mat-flat-button [routerLink]="['/surveys', s.id, 'capture']"><mat-icon>add_location_alt</mat-icon>Capture points</a>
+        }
+        @for (a of actions(); track a; let first = $first) {
+          @if (first && !s.permissions.canCapture) {
+            <button mat-flat-button (click)="run(a)" [disabled]="busy()">{{ actionLabels[a] }}</button>
+          } @else {
+            <button mat-stroked-button (click)="run(a)" [disabled]="busy()">{{ actionLabels[a] }}</button>
+          }
+        }
+        @if (s.permissions.canEdit) {
+          <a mat-button [routerLink]="['/surveys', s.id, 'edit']"><mat-icon>edit</mat-icon>Edit</a>
+        }
+        @if (s.permissions.canDelete) {
+          <button mat-button class="danger" (click)="confirmDelete()"><mat-icon>delete</mat-icon>Delete</button>
+        }
+      </div>
+    </header>
+
+    @if (s.status === 'REJECTED' && s.reviewComment) {
+      <div class="banner rejected" role="status">
+        <mat-icon>feedback</mat-icon>
+        <div>
+          <strong>Changes requested by {{ s.reviewer?.fullName }}</strong>
+          <p>{{ s.reviewComment }}</p>
+        </div>
+      </div>
+    } @else if (s.status === 'APPROVED') {
+      <div class="banner approved" role="status">
+        <mat-icon>check_circle</mat-icon>
+        <div>
+          <strong>Approved by {{ s.reviewer?.fullName }}{{ s.reviewedAt ? ' · ' + ago(s.reviewedAt) : '' }}</strong>
+          @if (s.reviewComment) {
+            <p>{{ s.reviewComment }}</p>
+          }
+        </div>
+      </div>
+    } @else if (s.status === 'SUBMITTED') {
+      <div class="banner submitted" role="status">
+        <mat-icon>hourglass_top</mat-icon>
+        <strong>Submitted {{ s.submittedAt ? ago(s.submittedAt) : '' }} · waiting for review</strong>
+      </div>
+    }
+
+    @if (s.description) {
+      <p class="description">{{ s.description }}</p>
+    }
+
+    <dl class="stats">
+      <div><dt>Points</dt><dd>{{ s.pointCount }}</dd></div>
+      <div><dt>Photos</dt><dd>{{ s.photoCount }}</dd></div>
+      <div><dt>Homes counted</dt><dd>{{ homes() }}</dd></div>
+    </dl>
+
+    <div class="grid">
+      <section class="card">
+        <app-survey-map
+          [area]="s.area"
+          [points]="points()"
+          [status]="s.status"
+          [selectedId]="selectedId()"
+          height="440px"
+          (pointClick)="select($event)"
+        />
+      </section>
+
+      <section class="card list" aria-label="Captured points">
+        <h2>Captured points</h2>
+        @if (points().length === 0) {
+          <p class="empty">
+            No points yet.
+            @if (s.permissions.canCapture) {
+              <a [routerLink]="['/surveys', s.id, 'capture']">Start capturing</a>
+            }
+          </p>
+        }
+        <ol>
+          @for (p of points(); track p.id; let i = $index) {
+            <li [id]="'pt-' + p.id" [class.selected]="selectedId() === p.id" (click)="selectedId.set(p.id)">
+              <div class="pt-head">
+                <span class="num">#{{ i + 1 }}</span>
+                <span class="time">{{ p.properties.capturedAt | date: 'short' }}</span>
+                @if (p.properties.gpsAccuracyM !== null) {
+                  <span class="acc">± {{ p.properties.gpsAccuracyM }} m</span>
+                }
+              </div>
+              <dl class="attrs">
+                @if (p.properties.poleCondition) {
+                  <div><dt>Pole</dt><dd>{{ label('pole', p.properties.poleCondition) }}</dd></div>
+                }
+                @if (p.properties.ductAvailability) {
+                  <div><dt>Duct</dt><dd>{{ label('duct', p.properties.ductAvailability) }}</dd></div>
+                }
+                @if (p.properties.obstruction) {
+                  <div><dt>Obstruction</dt><dd>{{ label('obstruction', p.properties.obstruction) }}</dd></div>
+                }
+                @if (p.properties.buildingType) {
+                  <div><dt>Building</dt><dd>{{ label('building', p.properties.buildingType) }}</dd></div>
+                }
+                @if (p.properties.homesCount !== null) {
+                  <div><dt>Homes</dt><dd>{{ p.properties.homesCount }}</dd></div>
+                }
+              </dl>
+              @if (p.properties.remarks) {
+                <p class="remarks">{{ p.properties.remarks }}</p>
+              }
+              @if (p.properties.photos.length) {
+                <div class="photos">
+                  @for (ph of p.properties.photos; track ph.id) {
+                    <button class="thumb" (click)="openPhoto(ph); $event.stopPropagation()" [attr.aria-label]="'Open photo ' + (ph.caption ?? '')">
+                      <app-auth-image [load]="photoLoader(ph)" [alt]="ph.caption ?? 'Survey photo'" />
+                    </button>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+    </div>
+  }
+</div>

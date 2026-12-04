@@ -1,0 +1,113 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Projects</h1>
+      <p class="sub">Each project has its own map, network design and surveys.</p>
+    </div>
+    @if (canCreate()) {
+      <a mat-flat-button routerLink="/projects/new"><mat-icon>add</mat-icon>New project</a>
+    }
+  </header>
+
+  <div class="filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+      <mat-icon matPrefix>search</mat-icon>
+      <mat-label>Search name, code or area</mat-label>
+      <input matInput [formControl]="search" />
+      @if (search.value) {
+        <button mat-icon-button matSuffix (click)="search.setValue('')" aria-label="Clear search">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="status">
+      <mat-label>Status</mat-label>
+      <mat-select [formControl]="statusFilter">
+        <mat-option [value]="null">All statuses</mat-option>
+        @for (s of statuses; track s) {
+          <mat-option [value]="s">{{ label(s) }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  @if (error(); as message) {
+    <div class="error" role="alert">
+      <mat-icon>error</mat-icon>{{ message }}
+      <button mat-button (click)="load()">Retry</button>
+    </div>
+  }
+
+  <div class="table-wrap">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    <table
+      mat-table
+      [dataSource]="rows()"
+      matSort
+      [matSortActive]="sort().active"
+      [matSortDirection]="sort().direction"
+      (matSortChange)="onSort($event)"
+    >
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Project</th>
+        <td mat-cell *matCellDef="let p">
+          <a class="name" [routerLink]="['/projects', p.id]" (click)="$event.stopPropagation()">{{ p.name }}</a>
+          @if (p.code) {
+            <div class="code">{{ p.code }}</div>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="areaName">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Area / city</th>
+        <td mat-cell *matCellDef="let p">{{ p.areaName ?? '—' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+        <td mat-cell *matCellDef="let p"><app-status-chip [status]="p.status" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="owner">
+        <th mat-header-cell *matHeaderCellDef>Owner</th>
+        <td mat-cell *matCellDef="let p">{{ p.owner?.fullName ?? '—' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="updatedAt">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Updated</th>
+        <td mat-cell *matCellDef="let p" class="muted">
+          <time [attr.datetime]="p.updatedAt" [title]="p.updatedAt">{{ ago(p.updatedAt) }}</time>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns" class="clickable" (click)="open(row)"></tr>
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell empty" [attr.colspan]="columns.length">
+          @if (loading()) {
+            Loading…
+          } @else if (filtered()) {
+            No projects match these filters.
+            <button mat-button (click)="clearFilters()">Clear filters</button>
+          } @else {
+            No projects yet.
+            @if (canCreate()) {
+              <a mat-button routerLink="/projects/new">Create the first project</a>
+            }
+          }
+        </td>
+      </tr>
+    </table>
+
+    <mat-paginator
+      [length]="total()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="[10, 20, 50]"
+      (page)="onPage($event)"
+    />
+  </div>
+</div>

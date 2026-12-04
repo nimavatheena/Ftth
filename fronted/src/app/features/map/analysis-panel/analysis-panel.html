@@ -1,0 +1,123 @@
+<div class="panel">
+  @if (running()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  <header>
+    <h2>Network check</h2>
+    <button mat-icon-button (click)="close.emit()" aria-label="Close network check"><mat-icon>close</mat-icon></button>
+  </header>
+
+  <form class="settings" (ngSubmit)="submit()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Power budget</mat-label>
+      <mat-select [(ngModel)]="budgetDb" name="budget">
+        @for (c of classes; track c.budgetDb) {
+          <mat-option [value]="c.budgetDb">{{ c.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="margin">
+      <mat-label>Margin dB</mat-label>
+      <input matInput type="number" min="0" max="20" step="0.5" [(ngModel)]="marginDb" name="margin" />
+    </mat-form-field>
+    <button mat-flat-button type="submit" [disabled]="running()">
+      <mat-icon>play_arrow</mat-icon>{{ result() ? 'Re-run' : 'Run' }}
+    </button>
+  </form>
+  <p class="hint">
+    Fiber {{ settings().attenuationDbPerKm }} dB/km · connector {{ settings().connectorLossDb }} dB · splice
+    {{ settings().spliceLossDb }} dB · max split 1:{{ settings().maxSplit }}, {{ settings().maxCascadeLevels }} levels
+  </p>
+
+  @if (error(); as e) {
+    <p class="error" role="alert"><mat-icon>error</mat-icon>{{ e }}</p>
+  }
+
+  @if (result(); as r) {
+    <dl class="summary">
+      <div>
+        <dt>Connected</dt>
+        <dd>{{ r.summary.connected }}<span>/{{ r.summary.customers }}</span></dd>
+      </div>
+      <div>
+        <dt><mat-icon [style.color]="lossStyle.PASS.color" aria-hidden="true">check_circle</mat-icon>Pass</dt>
+        <dd>{{ r.summary.pass }}</dd>
+      </div>
+      <div>
+        <dt><mat-icon [style.color]="lossStyle.MARGINAL.color" aria-hidden="true">warning</mat-icon>Low margin</dt>
+        <dd>{{ r.summary.marginal }}</dd>
+      </div>
+      <div>
+        <dt><mat-icon [style.color]="lossStyle.FAIL.color" aria-hidden="true">error</mat-icon>Over budget</dt>
+        <dd>{{ r.summary.fail }}</dd>
+      </div>
+    </dl>
+    @if (r.summary.worstLossDb !== null) {
+      <p class="worst">Worst path: {{ r.summary.worstLossDb | number: '1.1-1' }} dB of {{ r.settings.budgetDb }} dB</p>
+    }
+
+    <mat-button-toggle-group hideSingleSelectionIndicator [value]="tab()" (change)="tab.set($event.value)" class="tabs" aria-label="Show">
+      <mat-button-toggle value="issues">Issues ({{ r.issues.length }})</mat-button-toggle>
+      <mat-button-toggle value="customers">Customers ({{ r.customers.length }})</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    @if (tab() === 'issues') {
+      @if (r.issues.length === 0) {
+        <p class="ok"><mat-icon [style.color]="lossStyle.PASS.color">verified</mat-icon>No issues found.</p>
+      }
+      <ul class="issues">
+        @for (i of issues(); track $index) {
+          <li>
+            <button (click)="goIssue(i)" [disabled]="!i.featureId" [attr.aria-label]="severityStyle[i.severity].label + ': ' + i.message">
+              <mat-icon [style.color]="severityStyle[i.severity].color" aria-hidden="true">{{ severityStyle[i.severity].icon }}</mat-icon>
+              <span>{{ i.message }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <ul class="customers">
+        @for (c of worst(); track c.assetId) {
+          <li [class.open]="expanded() === c.assetId">
+            <div class="row">
+              <button class="main" (click)="goCustomer(c)" [attr.aria-label]="'Show ' + c.label + ' on the map'">
+                <mat-icon [style.color]="lossStyle[c.loss.status].color" aria-hidden="true">{{ lossStyle[c.loss.status].icon }}</mat-icon>
+                <span class="name">{{ c.label }}</span>
+                <span class="db">{{ c.loss.totalDb | number: '1.1-1' }} dB</span>
+              </button>
+              <button mat-icon-button (click)="toggle(c.assetId)" [attr.aria-expanded]="expanded() === c.assetId" aria-label="Loss breakdown">
+                <mat-icon>{{ expanded() === c.assetId ? 'expand_less' : 'expand_more' }}</mat-icon>
+              </button>
+            </div>
+            <div class="meta">{{ lossStyle[c.loss.status].label }} · {{ km(c.pathLengthM) }} · split {{ c.totalSplit }} · {{ c.homes }} home(s)</div>
+            @if (expanded() === c.assetId) {
+              <table class="breakdown">
+                <caption class="sr-only">Loss breakdown for {{ c.label }}</caption>
+                <tbody>
+                  <tr><th scope="row">Fiber ({{ km(c.pathLengthM) }})</th><td>{{ c.loss.fiberLossDb | number: '1.2-2' }}</td></tr>
+                  <tr>
+                    <th scope="row">Splitters
+                      @for (s of c.splitters; track s.id) {
+                        <span class="sp">{{ s.ratio }}</span>
+                      }
+                    </th>
+                    <td>{{ c.loss.splitterLossDb | number: '1.2-2' }}</td>
+                  </tr>
+                  <tr><th scope="row">Connectors</th><td>{{ c.loss.connectorLossDb | number: '1.2-2' }}</td></tr>
+                  <tr><th scope="row">Splices ({{ c.cableCount + 1 }})</th><td>{{ c.loss.spliceLossDb | number: '1.2-2' }}</td></tr>
+                  <tr class="total"><th scope="row">Total</th><td>{{ c.loss.totalDb | number: '1.2-2' }} dB</td></tr>
+                  <tr><th scope="row">Headroom</th><td>{{ c.loss.headroomDb | number: '1.2-2' }} dB</td></tr>
+                </tbody>
+              </table>
+            }
+          </li>
+        }
+      </ul>
+    }
+  } @else if (!running()) {
+    <p class="intro">
+      Traces every customer's fiber path back to an OLT, checks the splitter cascade and estimates the optical
+      loss against the power budget.
+    </p>
+  }
+</div>

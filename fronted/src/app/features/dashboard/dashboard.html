@@ -1,0 +1,137 @@
+<div class="dashboard">
+  <header class="page-header">
+    <div>
+      <h1>Dashboard</h1>
+      <p class="sub">{{ user()?.organizationName }} · all projects</p>
+    </div>
+    @if (canCreate()) {
+      <a mat-flat-button routerLink="/projects/new"><mat-icon>add</mat-icon>New project</a>
+    }
+  </header>
+
+  @switch (status().state) {
+    @case ('loading') {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading dashboard" />
+    }
+    @case ('error') {
+      <div class="error" role="alert">
+        <mat-icon>error</mat-icon>
+        <span>Couldn't load the dashboard.</span>
+        <button mat-button (click)="retry()">Retry</button>
+      </div>
+    }
+  }
+
+  @if (data(); as d) {
+    <app-kpi-tiles [kpis]="d.kpis" />
+
+    <div class="grid">
+      <section class="card">
+        <header>
+          <h2>Assets by type</h2>
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            [value]="tables().assets"
+            (change)="toggleTable('assets', $event.value)"
+            aria-label="Assets view"
+          >
+            <mat-button-toggle [value]="false">Chart</mat-button-toggle>
+            <mat-button-toggle [value]="true">Table</mat-button-toggle>
+          </mat-button-toggle-group>
+        </header>
+        <app-bar-list [data]="assetBars()" [table]="tables().assets" caption="Network assets by type" />
+      </section>
+
+      <section class="card">
+        <header>
+          <h2>Fiber length by cable type</h2>
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            [value]="tables().fiber"
+            (change)="toggleTable('fiber', $event.value)"
+            aria-label="Fiber view"
+          >
+            <mat-button-toggle [value]="false">Chart</mat-button-toggle>
+            <mat-button-toggle [value]="true">Table</mat-button-toggle>
+          </mat-button-toggle-group>
+        </header>
+        <p class="figure">{{ formatKm(d.kpis.totalFiberKm) }}<span> including slack</span></p>
+        <app-segmented-bar
+          [segments]="fiberSegments()"
+          [table]="tables().fiber"
+          [format]="formatKm"
+          caption="Fiber length by cable type"
+          categoryHeader="Cable type"
+          valueHeader="Length"
+          emptyText="No cables drawn yet. Cables are added on the map (phase 4)."
+        />
+      </section>
+
+      <section class="card wide">
+        <header>
+          <h2>Survey activity, last 12 weeks</h2>
+          <mat-button-toggle-group
+            hideSingleSelectionIndicator
+            [value]="tables().surveys"
+            (change)="toggleTable('surveys', $event.value)"
+            aria-label="Survey activity view"
+          >
+            <mat-button-toggle [value]="false">Chart</mat-button-toggle>
+            <mat-button-toggle [value]="true">Table</mat-button-toggle>
+          </mat-button-toggle-group>
+        </header>
+        <app-line-chart
+          [labels]="weekLabels()"
+          [series]="surveySeries()"
+          [table]="tables().surveys"
+          caption="Surveys assigned, submitted and approved per week"
+          categoryHeader="Week of"
+        />
+      </section>
+
+      <section class="card">
+        <header>
+          <h2>Recent projects</h2>
+          <a mat-button routerLink="/projects">All projects</a>
+        </header>
+        @if (d.recentProjects.length === 0) {
+          <div class="empty-state">
+            <mat-icon>folder_open</mat-icon>
+            <p>No projects yet.</p>
+            @if (canCreate()) {
+              <a mat-stroked-button routerLink="/projects/new">Create the first project</a>
+            }
+          </div>
+        } @else {
+          <ul class="projects">
+            @for (p of d.recentProjects; track p.id) {
+              <li>
+                <a [routerLink]="['/projects', p.id]">
+                  <span class="name">{{ p.name }}</span>
+                  <span class="meta">{{ p.areaName ?? '—' }} · updated {{ ago(p.updatedAt) }}</span>
+                </a>
+                <app-status-chip [status]="p.status" />
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="card">
+        <header><h2>Recent activity</h2></header>
+        <app-activity-feed [items]="d.recentActivity" />
+      </section>
+
+      <section class="card wide map-card">
+        <header><h2>Project areas</h2></header>
+        <app-extent-map
+          [areas]="mapAreas()"
+          [height]="300"
+          [selectable]="true"
+          (select)="openProject($event)"
+          emptyText="No project has a location yet. Draw a boundary when you create or edit a project."
+        />
+      </section>
+    </div>
+  }
+</div>

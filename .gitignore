@@ -1,0 +1,14 @@
+.env
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# backend
+backend/target/
+backend/data/
+
+# frontend (also has its own .gitignore)
+fronted/node_modules/
+fronted/dist/
+fronted/.angular/

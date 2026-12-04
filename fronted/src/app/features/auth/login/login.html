@@ -1,0 +1,65 @@
+<main class="auth-page">
+  <div class="auth-brand">
+    <mat-icon>cable</mat-icon>
+    <span>FTTH Planner</span>
+  </div>
+
+  <mat-card appearance="outlined">
+    @if (submitting()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    <mat-card-header>
+      <mat-card-title>Sign in</mat-card-title>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (showExpired()) {
+        <p class="auth-note" role="status">Your session has expired. Please sign in again.</p>
+      }
+      @if (error(); as message) {
+        <p class="auth-error" role="alert">{{ message }}</p>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <mat-form-field appearance="outline">
+          <mat-label>Email</mat-label>
+          <input matInput type="email" formControlName="email" autocomplete="username" required />
+          @if (form.controls.email.hasError('required')) {
+            <mat-error>Email is required</mat-error>
+          } @else if (form.controls.email.hasError('email')) {
+            <mat-error>Enter a valid email address</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Password</mat-label>
+          <input
+            matInput
+            [type]="hidePassword() ? 'password' : 'text'"
+            formControlName="password"
+            autocomplete="current-password"
+            required
+          />
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            (click)="hidePassword.set(!hidePassword())"
+            [attr.aria-label]="hidePassword() ? 'Show password' : 'Hide password'"
+          >
+            <mat-icon>{{ hidePassword() ? 'visibility' : 'visibility_off' }}</mat-icon>
+          </button>
+          @if (form.controls.password.hasError('required')) {
+            <mat-error>Password is required</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-checkbox formControlName="rememberMe">Remember me on this device</mat-checkbox>
+
+        <button mat-flat-button type="submit" class="submit" [disabled]="submitting()">Sign in</button>
+      </form>
+    </mat-card-content>
+  </mat-card>
+
+  <p class="auth-switch">New to FTTH Planner? <a routerLink="/register">Create an account</a></p>
+</main>
